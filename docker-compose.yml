@@ -1,0 +1,53 @@
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    env_file: .env.example
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_HOST: redis
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "npm run migrate:prod && npm start"
+
+  worker:
+    build: .
+    env_file: .env.example
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_HOST: redis
+    depends_on:
+      api:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    command: npm run worker
+
+volumes:
+  mongo_data:
