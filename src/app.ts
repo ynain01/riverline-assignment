@@ -128,6 +128,10 @@ export function createApp() {
     const { tenantId, db } = tenantFromRequest(req);
     await assertTenantAccess(req, tenantId);
     if (!req.user) throw new HttpError(401, "unauthorized");
+    if (canViewAggregateOnly(req.user)) {
+      await auditFailure(req, tenantId, 403, "client-viewer aggregate-only restriction");
+      throw new HttpError(403, "aggregate access only");
+    }
     const borrower = await collections.borrowers(db).findOne(borrowerScope(req.user, { borrowerId: req.params.id }));
     if (!borrower) {
       await auditFailure(req, tenantId, 404, "borrower not found or outside scope");
@@ -156,6 +160,10 @@ export function createApp() {
     const { tenantId, db } = tenantFromRequest(req);
     await assertTenantAccess(req, tenantId);
     if (!req.user) throw new HttpError(401, "unauthorized");
+    if (canViewAggregateOnly(req.user)) {
+      await auditFailure(req, tenantId, 403, "client-viewer aggregate-only restriction");
+      throw new HttpError(403, "aggregate access only");
+    }
     const borrower = await collections.borrowers(db).findOne(borrowerScope(req.user, { borrowerId: req.params.borrowerId }), { projection: { borrowerId: 1 } });
     if (!borrower) throw new HttpError(404, "not found");
     const data = await collections.conversations(db).find({ borrowerId: req.params.borrowerId }).toArray();
@@ -197,6 +205,11 @@ export function createApp() {
   app.get("/payments/:borrowerId", asyncHandler(async (req, res) => {
     const { tenantId, db } = tenantFromRequest(req);
     await assertTenantAccess(req, tenantId);
+    if (!req.user) throw new HttpError(401, "unauthorized");
+    if (canViewAggregateOnly(req.user)) {
+      await auditFailure(req, tenantId, 403, "client-viewer aggregate-only restriction");
+      throw new HttpError(403, "aggregate access only");
+    }
     const data = await collections.payments(db).find({ borrowerId: req.params.borrowerId }).toArray();
     await writeAudit(db, { user: req.user, tenantId, method: req.method, endpoint: req.path, maskingLevel: "masked", outcome: "success", statusCode: 200, resourceIds: [req.params.borrowerId] });
     res.json({ data });
